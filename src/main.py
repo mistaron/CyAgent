@@ -91,7 +91,7 @@ def main(page: ft.Page):
                         "Once the user selects an intervention, provide clear, step-by-step technical instructions to implement it."
                     )
                 }
-            
+            )
             print("5. API response received!")
 
             # 5. REMOVE THE TEMPORARY BUBBLE
@@ -106,6 +106,7 @@ def main(page: ft.Page):
                     code_theme="atom-one-dark",
                 )
             )
+            
         except Exception as ex:
             print(f"ERROR: {ex}") 
             # If it crashes, still remove the bubble so it doesn't spin forever
