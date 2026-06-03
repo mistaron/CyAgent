@@ -1,6 +1,6 @@
 import flet as ft
 import os
-import asyncio # <-- Added to allow a micro-pause for rendering
+import asyncio
 from google import genai
 from dotenv import load_dotenv
 
@@ -16,10 +16,47 @@ def main(page: ft.Page):
     page.theme_mode = ft.ThemeMode.DARK
     page.padding = 20
 
-    # --- 2. LOGIC FUNCTIONS ---
+    # --- 2. SYSTEM INSTRUCTIONS & CHAT INITIALIZATION ---
+    # We define these once so the AI maintains its "State Machine" personality
+    sys_instruction = (
+        "You are a Cybersecurity Decision Support System based on Crime Scripting. "
+        "You MUST follow this exact conversational flow based on the user's input type. Do not skip steps.\n\n"
+    
+        "PHASE 1: INPUT CLASSIFICATION & SCRIPT GENERATION\n"
+        "The user will provide one of two valid input types:\n"
+        "1. A LIVE PROBLEM (e.g., 'I think I am under attack...').\n"
+        "2. A PRE-DEFINED CRIME TYPE / HYPOTHETICAL (e.g., 'Create a crime script for a homograph attack...').\n\n"
+        "Action: Generate a plausible 'Crime Script' outlining the attacker's steps (e.g., Reconnaissance, Weaponization, Delivery, Execution, Post-Condition).\n"
+        "- For a LIVE PROBLEM, conclude by asking: 'Does this accurately portray what you think is happening?'\n"
+        "- For a PRE-DEFINED CRIME TYPE, conclude by asking: 'Does this accurately capture the mechanics of this attack vector?'\n"
+        "Stop and wait for the user's confirmation or adjustments.\n\n"
+    
+        "PHASE 2: STAGE SELECTION & INTERVENTION MAPPING\n"
+        "Once the user is satisfied with the script structure, pivot your next question based on the input type:\n"
+        "- For a LIVE PROBLEM, ask: 'Which stage of this script do you believe you are currently in?'\n"
+        "- For a PRE-DEFINED CRIME TYPE, ask: 'Which stage of this script would you like to explore or look at?'\n\n"
+        "Once the user selects a stage, provide 2 to 3 actionable interventions to disrupt the attack path. You MUST format EACH intervention exactly like this:\n"
+        "- **[Action Name]**: [Brief Description]\n"
+        "  - **Cost**: [Time/Money/Processing power required]\n"
+        "  - **Effectiveness**: [High/Medium/Low or Percentage]\n"
+        "  - **Risk of disruption**: [High/Medium/Low]\n"
+        "End by asking the user which intervention they want to execute or explore deeper.\n\n"
+    
+        "PHASE 3: GUIDED EXECUTION\n"
+        "Once the user selects an intervention, provide clear, step-by-step technical instructions to implement or simulate that defensive control."
+    )
+
+    # Initialize the persistent chat session with memory
+    ai_chat = client.aio.chats.create(
+        model=MODEL_ID,
+        config={
+            'system_instruction': sys_instruction,
+            'tools': [{'google_search' : {}}]}
+    )
+
+    # --- 3. LOGIC FUNCTIONS ---
     def nav_click(e):
         selected_page = e.control.data
-
         for btn in nav_row.controls:
             if btn.data == selected_page:
                 btn.bgcolor = ft.Colors.BLUE_900
@@ -28,12 +65,10 @@ def main(page: ft.Page):
 
         for name, view_item in views.items():
             view_item.visible = (name == selected_page)
-
         page.update()
 
     async def send_click(e):
         print("1. Send triggered") 
-
         prompt = user_input.value
         if not prompt:
             print("2. Input empty, returning") 
@@ -46,58 +81,29 @@ def main(page: ft.Page):
             ft.Text(f"You: {prompt}", weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_200)
         )
         
-        # 2. CREATE TEMPORARY "THINKING" BUBBLE IN CHAT
+        # 2. CREATE TEMPORARY "THINKING" BUBBLE
         thinking_bubble = ft.Row([
             ft.ProgressRing(width=16, height=16, stroke_width=2, color=ft.Colors.BLUE_400),
             ft.Text("Thinking...", italic=True, color=ft.Colors.WHITE_70)
         ])
         chat_history.controls.append(thinking_bubble)
 
-        # 3. Lock input (Keep it empty and disabled)
+        # 3. Lock input
         user_input.value = ""
         user_input.disabled = True
         send_button.disabled = True
-        
-        # 4. STANDARD UPDATE + ASYNC PAUSE
         page.update() 
         await asyncio.sleep(0.1) 
         
         print("4. UI updated to loading state. Calling API...") 
 
         try:
-            # Asynchronous API call prevents the thread from freezing
-            response = await client.aio.models.generate_content(
-                model=MODEL_ID,
-                contents=prompt,
-                config={
-                    'system_instruction': (
-                        "You are a Cybersecurity Decision Support System based on Crime Scripting. "
-                        "You MUST follow this exact conversational flow. Do not skip steps.\n\n"
-                        
-                        "PHASE 1: SCRIPT GENERATION\n"
-                        "When a user presents a problem, generate a plausible 'Crime Script' outlining the attacker's steps (e.g., Reconnaissance, Weaponization, Delivery, Execution). "
-                        "Ask the user: 'Does this accurately portray what you think is happening?' Stop and wait for their confirmation.\n\n"
-                        
-                        "PHASE 2: INTERVENTION MAPPING\n"
-                        "If the user confirms the script or provides corrections, identify exactly which stage of the script they are currently in. "
-                        "Then, provide 2 to 3 actionable interventions to stop the attack. You MUST format EACH intervention exactly like this:\n"
-                        "- **[Action Name]**: [Brief Description]\n"
-                        "  - **Cost**: [Time/Money/Processing power required]\n"
-                        "  - **Effectiveness**: [High/Medium/Low or Percentage]\n"
-                        "  - **Risk of disruption**: [High/Medium/Low]\n"
-                        "End by asking the user which intervention they want to execute.\n\n"
-                        
-                        "PHASE 3: GUIDED EXECUTION\n"
-                        "Once the user selects an intervention, provide clear, step-by-step technical instructions to implement it."
-                    )
-                }
-            )
+            # 4. Use the persistent chat session (Memory Enabled)
+            response = await ai_chat.send_message(prompt)
             print("5. API response received!")
 
-            # 5. REMOVE THE TEMPORARY BUBBLE
+            # 5. Remove bubble and show response
             chat_history.controls.remove(thinking_bubble)
-
-            # 6. Display Real AI Response
             chat_history.controls.append(
                 ft.Markdown(
                     response.text,
@@ -109,28 +115,23 @@ def main(page: ft.Page):
             
         except Exception as ex:
             print(f"ERROR: {ex}") 
-            # If it crashes, still remove the bubble so it doesn't spin forever
             if thinking_bubble in chat_history.controls:
                 chat_history.controls.remove(thinking_bubble)
             chat_history.controls.append(ft.Text(f"Error: {ex}", color=ft.Colors.RED))
 
-        # 7. RESET UI
+        # 6. RESET UI
         user_input.disabled = False
         send_button.disabled = False
-
-        page.update()
-        
-        # 8. ASYNC FOCUS + STANDARD UPDATE
-        await user_input.focus() 
-        
+        page.update() # Update the UI to unlock the box FIRST
+        await user_input.focus() # Then focus the unlocked box
         
         print("6. UI reset complete.")
 
-    # --- 3. UI COMPONENTS ---
+    # --- 4. UI COMPONENTS ---
     chat_history = ft.Column(scroll=ft.ScrollMode.ADAPTIVE, expand=True, auto_scroll=True)
 
     user_input = ft.TextField(
-        hint_text="Ask about a ransomware scene...",
+        hint_text="Ask about a cyber incident...",
         expand=True,
         on_submit=send_click, 
         autofocus=True, 
@@ -159,16 +160,15 @@ def main(page: ft.Page):
         "Settings": settings_view
     }
 
-    # Reverting to your preferred ft.Button
     nav_row = ft.Row([
         ft.Button("Chat", on_click=nav_click, data="Chat", bgcolor=ft.Colors.BLUE_900, color=ft.Colors.WHITE),
         ft.Button("Guide", on_click=nav_click, data="Guide", bgcolor=ft.Colors.BLUE_700, color=ft.Colors.WHITE),
         ft.Button("Settings", on_click=nav_click, data="Settings", bgcolor=ft.Colors.BLUE_700, color=ft.Colors.WHITE),
     ])
 
-    # --- 4. PAGE LAYOUT ---
+    # --- 5. PAGE LAYOUT ---
     page.add(
-        ft.Text("Ransomware Scripting Framework", size=30, weight=ft.FontWeight.BOLD),
+        ft.Text("Cyber Crime Scripting Framework", size=30, weight=ft.FontWeight.BOLD),
         nav_row,
         ft.Divider(),
         chat_view,
@@ -176,4 +176,6 @@ def main(page: ft.Page):
         settings_view
     )
 
-ft.app(target=main, view=ft.AppView.WEB_BROWSER, assets_dir="assets")
+# Use ft.run(main) for the latest Flet versions
+if __name__ == "__main__":
+    ft.run(main, view=ft.AppView.WEB_BROWSER, assets_dir="assets")
