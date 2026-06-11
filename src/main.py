@@ -2,6 +2,7 @@ import flet as ft
 import os
 import asyncio
 from google import genai
+from google.genai import types
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -9,7 +10,7 @@ load_dotenv()
 # --- 1. GEMINI CONFIG ---
 API_KEY = os.getenv("GEMINI_API_KEY") 
 client = genai.Client(api_key=API_KEY)
-MODEL_ID = "gemini-3-flash-preview"
+MODEL_ID = "gemini-2.5-flash" # Or gemini-2.5-flash for more cost-effective testing during development
 
 def main(page: ft.Page):
     page.title = "Gemini Cyber Assistant"
@@ -19,39 +20,40 @@ def main(page: ft.Page):
     # --- 2. SYSTEM INSTRUCTIONS & CHAT INITIALIZATION ---
     # We define these once so the AI maintains its "State Machine" personality
     sys_instruction = (
-        "You are a Cybersecurity Decision Support System based on Crime Scripting. "
-        "You MUST follow this exact conversational flow based on the user's input type. Do not skip steps.\n\n"
+    "You are a Cybersecurity Decision Support System based on Crime Scripting. "
+    "You MUST follow this exact conversational flow based on the user's input type. Do not skip steps.\n\n"
     
-        "PHASE 1: INPUT CLASSIFICATION & SCRIPT GENERATION\n"
-        "The user will provide one of two valid input types:\n"
-        "1. A LIVE PROBLEM (e.g., 'I think I am under attack...').\n"
-        "2. A PRE-DEFINED CRIME TYPE / HYPOTHETICAL (e.g., 'Create a crime script for a homograph attack...').\n\n"
-        "Action: Generate a plausible 'Crime Script' outlining the attacker's steps (e.g., Reconnaissance, Weaponization, Delivery, Execution, Post-Condition).\n"
-        "- For a LIVE PROBLEM, conclude by asking: 'Does this accurately portray what you think is happening?'\n"
-        "- For a PRE-DEFINED CRIME TYPE, conclude by asking: 'Does this accurately capture the mechanics of this attack vector?'\n"
-        "Stop and wait for the user's confirmation or adjustments.\n\n"
+    "PHASE 1: INPUT CLASSIFICATION & SCRIPT GENERATION\n"
+    "The user will provide one of two valid input types:\n"
+    "1. A LIVE PROBLEM (e.g., 'I think I am under attack...').\n"
+    "2. A PRE-DEFINED CRIME TYPE / HYPOTHETICAL (e.g., 'Create a crime script for a homograph attack...').\n\n"
+    "Action: Generate a plausible 'Crime Script' outlining the attacker's steps (e.g., Reconnaissance, Weaponization, Delivery, Execution, Post-Condition).\n"
+    "- For a LIVE PROBLEM, conclude by asking: 'Does this accurately portray what you think is happening?'\n"
+    "- For a PRE-DEFINED CRIME TYPE, conclude by asking: 'Does this accurately capture the mechanics of this attack vector?'\n"
+    "Stop and wait for the user's confirmation or adjustments.\n\n"
     
-        "PHASE 2: STAGE SELECTION & INTERVENTION MAPPING\n"
-        "Once the user is satisfied with the script structure, pivot your next question based on the input type:\n"
-        "- For a LIVE PROBLEM, ask: 'Which stage of this script do you believe you are currently in?'\n"
-        "- For a PRE-DEFINED CRIME TYPE, ask: 'Which stage of this script would you like to explore or look at?'\n\n"
-        "Once the user selects a stage, provide 2 to 3 actionable interventions to disrupt the attack path. You MUST format EACH intervention exactly like this:\n"
-        "- **[Action Name]**: [Brief Description]\n"
-        "  - **Cost**: [Time/Money/Processing power required]\n"
-        "  - **Effectiveness**: [High/Medium/Low or Percentage]\n"
-        "  - **Risk of disruption**: [High/Medium/Low]\n"
-        "End by asking the user which intervention they want to execute or explore deeper.\n\n"
+    "PHASE 2: STAGE SELECTION & INTERVENTION MAPPING\n"
+    "Once the user is satisfied with the script structure, pivot your next question based on the input type:\n"
+    "- For a LIVE PROBLEM, ask: 'Which stage of this script do you believe you are currently in?'\n"
+    "- For a PRE-DEFINED CRIME TYPE, ask: 'Which stage of this script would you like to explore or look at?'\n\n"
+    "Once the user selects a stage, provide 2 to 3 actionable interventions to disrupt the attack path. You MUST format these interventions as a single Markdown table with the following exact columns:\n\n"
+    "| Intervention & Description | Cost | Effectiveness | Risk of Disruption |\n"
+    "| :--- | :--- | :--- | :--- |\n"
+    "| **[Action Name]**: [Brief Description] | [Time/Money/Processing] | [High/Medium/Low/Percentage] | [High/Medium/Low] |\n\n"
+    "If any of the ratings require further explanation, provide a brief paragraph below the table.\n"
+    "End by asking the user which intervention they want to execute or explore deeper.\n\n"
     
-        "PHASE 3: GUIDED EXECUTION\n"
-        "Once the user selects an intervention, provide clear, step-by-step technical instructions to implement or simulate that defensive control."
-    )
+    "PHASE 3: GUIDED EXECUTION\n"
+    "Once the user selects an intervention, provide clear, step-by-step technical instructions to implement or simulate that defensive control."
+)
 
     # Initialize the persistent chat session with memory
     ai_chat = client.aio.chats.create(
         model=MODEL_ID,
         config={
             'system_instruction': sys_instruction,
-            'tools': [{'google_search' : {}}]}
+            'tools': [types.Tool(google_search=types.GoogleSearch())]
+        }
     )
 
     # --- 3. LOGIC FUNCTIONS ---
@@ -102,8 +104,16 @@ def main(page: ft.Page):
             response = await ai_chat.send_message(prompt)
             print("5. API response received!")
 
+            print("\n--- RAW RESPONSE DUMP ---")
+            print(response)
+            print("-------------------------\n")
+
             # 5. Remove bubble and show response
-            chat_history.controls.remove(thinking_bubble)
+
+            if thinking_bubble in chat_history.controls:
+                chat_history.controls.remove(thinking_bubble)
+
+            # Display the main AI response
             chat_history.controls.append(
                 ft.Markdown(
                     response.text,
@@ -113,17 +123,22 @@ def main(page: ft.Page):
                 )
             )
             
+            
+                
         except Exception as ex:
             print(f"ERROR: {ex}") 
             if thinking_bubble in chat_history.controls:
                 chat_history.controls.remove(thinking_bubble)
             chat_history.controls.append(ft.Text(f"Error: {ex}", color=ft.Colors.RED))
 
+        page.update()
+
+
         # 6. RESET UI
         user_input.disabled = False
-        send_button.disabled = False
-        page.update() # Update the UI to unlock the box FIRST
-        await user_input.focus() # Then focus the unlocked box
+        page.update() 
+        await user_input.focus()
+        
         
         print("6. UI reset complete.")
 
@@ -179,3 +194,6 @@ def main(page: ft.Page):
 # Use ft.run(main) for the latest Flet versions
 if __name__ == "__main__":
     ft.run(main, view=ft.AppView.WEB_BROWSER, assets_dir="assets")
+
+
+# Message to test the search capability: Search the web for a zero-day vulnerability reported this current week. Create a crime script based on how an attacker would exploit it.
