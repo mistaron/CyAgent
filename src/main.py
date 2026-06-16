@@ -256,7 +256,8 @@ def main(page: ft.Page):
 
 # Use ft.run(main) for the latest Flet versions
 if __name__ == "__main__":
-    ft.run(main, view=ft.AppView.WEB_BROWSER, assets_dir="assets")
+    port = int(os.environ.get("PORT", 8080))
+    ft.app(target=main, view=ft.AppView.WEB_BROWSER, port=port, assets_dir="assets")
 
 
 # Message to test the search capability: Search the web for a zero-day vulnerability reported this current week. Create a crime script based on how an attacker would exploit it.
