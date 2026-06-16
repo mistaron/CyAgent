@@ -12,6 +12,12 @@ API_KEY = os.getenv("GEMINI_API_KEY")
 client = genai.Client(api_key=API_KEY)
 MODEL_ID = "gemini-2.5-flash" # Or gemini-2.5-flash for more cost-effective testing during development
 
+ADMIN_PASS = os.getenv("ADMIN_PASSWORD")
+TESTER_PASS = os.getenv("TESTER_PASSWORD")
+
+if not all([API_KEY, ADMIN_PASS, TESTER_PASS]):
+    raise ValueError("Missing required environment variables. Please check your .env file.")
+
 def main(page: ft.Page):
     page.title = "Gemini Cyber Assistant"
     page.theme_mode = ft.ThemeMode.DARK
@@ -39,7 +45,11 @@ def main(page: ft.Page):
     "Once the user selects a stage, provide 2 to 3 actionable interventions to disrupt the attack path. You MUST format these interventions as a single Markdown table with the following exact columns:\n\n"
     "| Intervention & Description | Cost | Effectiveness | Risk of Disruption |\n"
     "| :--- | :--- | :--- | :--- |\n"
-    "| **[Action Name]**: [Brief Description] | [Time/Money/Processing] | [High/Medium/Low/Percentage] | [High/Medium/Low] |\n\n"
+    "| **[Action Name]**: [Brief Description] | [Estimate in £] | [Percentage %] | [Score /10] |\n\n"
+    "Crucially, your metrics MUST be quantitative:\n"
+    "- Cost MUST be an estimated monetary value in GBP (£).\n"
+    "- Effectiveness MUST be a precise percentage (e.g., 85%).\n"
+    "- Risk of Disruption MUST be a numeric score out of 10 (e.g., 3/10).\n"
     "If any of the ratings require further explanation, provide a brief paragraph below the table.\n"
     "End by asking the user which intervention they want to execute or explore deeper.\n\n"
     
@@ -55,6 +65,8 @@ def main(page: ft.Page):
             'tools': [types.Tool(google_search=types.GoogleSearch())]
         }
     )
+
+    
 
     # --- 3. LOGIC FUNCTIONS ---
     def nav_click(e):
@@ -131,11 +143,12 @@ def main(page: ft.Page):
                 chat_history.controls.remove(thinking_bubble)
             chat_history.controls.append(ft.Text(f"Error: {ex}", color=ft.Colors.RED))
 
-        page.update()
+        
 
 
         # 6. RESET UI
         user_input.disabled = False
+        send_button.disabled = False
         page.update() 
         await user_input.focus()
         
@@ -181,14 +194,64 @@ def main(page: ft.Page):
         ft.Button("Settings", on_click=nav_click, data="Settings", bgcolor=ft.Colors.BLUE_700, color=ft.Colors.WHITE),
     ])
 
+    def show_main_app(role):
+        page.controls.clear()
+
+        page.vertical_alignment = ft.MainAxisAlignment.START
+        page.horizontal_alignment = ft.CrossAxisAlignment.START
+
+        if role == "tester":
+            settings_view.controls.append(ft.Text("Tester Mode: Limited access", color=ft.Colors.YELLOW_700))
+        elif role == "admin":
+            settings_view.controls.append(ft.Text("Admin Mode: Full access", color=ft.Colors.GREEN_700))
+
+        page.add(
+            ft.Text("Cyber Crime Scripting Framework", size=30, weight=ft.FontWeight.BOLD),
+            nav_row,
+            ft.Divider(),
+            chat_view,
+            guide_view,
+            settings_view
+        )
+        page.update()
+
+    def attempt_login(e):
+        entered = password_input.value
+        if entered == ADMIN_PASS:
+            show_main_app("admin")
+        elif entered == TESTER_PASS:
+            show_main_app("tester")
+        else:
+            login_error.value = "Incorrect password. Please try again."
+            page.update()
+
+    page.vertical_alignment = ft.MainAxisAlignment.CENTER
+    page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
+
+    password_input = ft.TextField(
+        label="Enter Access Password",
+        password=True,
+        can_reveal_password=True,
+        on_submit=attempt_login,
+        width=300,
+        autofocus=True
+    )
+    login_error = ft.Text("", color=ft.Colors.RED)
+    login_btn = ft.ElevatedButton("Login", on_click=attempt_login)
+
+
+
     # --- 5. PAGE LAYOUT ---
     page.add(
-        ft.Text("Cyber Crime Scripting Framework", size=30, weight=ft.FontWeight.BOLD),
-        nav_row,
-        ft.Divider(),
-        chat_view,
-        guide_view,
-        settings_view
+        ft.Column([
+            ft.Icon(ft.Icons.SECURITY, size=50, color=ft.Colors.BLUE_400),
+            ft.Text("Decision Support System", size=24, weight=ft.FontWeight.BOLD),
+            ft.Text("If you have been granted access by the developer, you will have been given a password. Enter it below.", size=14, color=ft.Colors.WHITE_54),
+            ft.Container(height=15),
+            password_input,
+            login_error,
+            login_btn
+        ], alignment=ft.MainAxisAlignment.CENTER, horizontal_alignment=ft.CrossAxisAlignment.CENTER)
     )
 
 # Use ft.run(main) for the latest Flet versions

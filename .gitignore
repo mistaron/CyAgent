@@ -162,5 +162,5 @@ cython_debug/
 # Flet
 storage/
 
-# API
+# API and Passwords
 .env
