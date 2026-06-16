@@ -1,0 +1,3 @@
+flet
+google-genai
+python-dotenv
