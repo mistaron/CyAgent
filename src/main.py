@@ -1,6 +1,7 @@
 import flet as ft
 import os
 import asyncio
+import textwrap
 from google import genai
 from google.genai import types
 from dotenv import load_dotenv
@@ -174,8 +175,57 @@ def main(page: ft.Page):
     
     guide_view = ft.Column([
         ft.Text("Guide", size=24, weight=ft.FontWeight.BOLD),
-        ft.Text("Documentation and framework guidelines will go here")
-    ], expand=True, visible=False)
+        ft.ExpansionTile(
+            title=ft.Text("Usage Guide", weight=ft.FontWeight.BOLD),
+            controls=[
+                ft.Container(
+                    content=ft.Markdown(
+                        textwrap.dedent("""
+                        The AI in this application is designed to handle conversations in a structured manner. It is important to follow the advice set out in this guide to avoid unexpected issues.
+
+                        ### 1. Initial Input
+                        When initiating the conversation, **begin with either asking for a crime script of a specific cyber crime type** *(e.g., 'Give me a crime script for spear phishing')*, or a scenario of a live problem *(e.g., 'I think I have been hacked and my files have been encrypted...')*. While this level of brevity is permitted, the more detailed your initial prompt, the more likely you will receive an accurate and relevant crime script. 
+
+                        ### 2. Script Refinement
+                        The AI will respond with a crime script based on your prompt and will ask for your feedback on it. If you are *not* happy with it, recommend adjustments to the script, and the AI will make relevant changes. Continue this loop until you are satisfied with the script.
+
+                        ### 3. Stage Selection
+                        The AI will then ask you which stage of the script you would like to look into further or which step most accurately describes the current live scenario. **You will respond with a specific number or stage name.**
+
+                        ### 4. Intervention Mapping
+                        The AI will respond with a list of possible intervention points for that step, which are ways to prevent or mitigate the crime from that stage, including the estimated cost, effectiveness, and risk. The AI will then ask which intervention point you would like to take action on. **You will respond with a specific number or intervention point name.**
+
+                        ### 5. Guided Execution
+                        The AI will provide advice on how to implement this mitigation or prevention. From this point, the conversation is more fluid, as you can converse with it to implement the fix based on the specific requirements of your system. 
+
+                        **Recommendation:** At this stage, it is advised you use AI software that is specifically built for handling software implementations, though you can continue to communicate with this assistant if you wish.
+                    """).strip()
+                    ),
+                    padding=20,
+                )
+            ]
+        ),
+
+        ft.ExpansionTile(
+            title=ft.Text("FAQ", weight=ft.FontWeight.BOLD),
+            controls=[
+                ft.Container(
+                    content=ft.Markdown("FAQ text here"),
+                    padding=20,
+                )
+            ]
+        ),
+
+        ft.ExpansionTile(
+            title=ft.Text("Disclaimers", weight=ft.FontWeight.BOLD),
+            controls=[
+                ft.Container(
+                    content=ft.Markdown("Disclaimers text here"),
+                    padding=20,
+                )
+            ]
+        )
+    ], expand=True, visible=False, scroll=ft.ScrollMode.ADAPTIVE)
 
     settings_view = ft.Column([
         ft.Text("Settings", size=24, weight=ft.FontWeight.BOLD),
@@ -237,7 +287,7 @@ def main(page: ft.Page):
         autofocus=True
     )
     login_error = ft.Text("", color=ft.Colors.RED)
-    login_btn = ft.ElevatedButton("Login", on_click=attempt_login)
+    login_btn = ft.Button("Login", on_click=attempt_login)
 
 
 
@@ -257,7 +307,7 @@ def main(page: ft.Page):
 # Use ft.run(main) for the latest Flet versions
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))
-    ft.app(target=main, view=ft.AppView.WEB_BROWSER, port=port, assets_dir="assets")
+    ft.run(main, view=ft.AppView.WEB_BROWSER, port=port, assets_dir="assets")
 
 
 # Message to test the search capability: Search the web for a zero-day vulnerability reported this current week. Create a crime script based on how an attacker would exploit it.
