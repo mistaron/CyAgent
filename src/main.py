@@ -1,4 +1,5 @@
 import flet as ft
+import requests
 import os
 import asyncio
 import textwrap
@@ -12,6 +13,35 @@ load_dotenv()
 API_KEY = os.getenv("GEMINI_API_KEY") 
 client = genai.Client(api_key=API_KEY)
 MODEL_ID = "gemini-2.5-flash" # Or gemini-2.5-flash for more cost-effective testing during development
+
+PULSEDIVE_TOKEN = os.getenv("PULSEDIVE_API_KEY")
+
+def query_pulsedive_threat(threat_name: str) -> str:
+    """
+    Searches the PulseDive database for a specific threat, malware family, or campaign.
+    CRITICAL INSTRUCTION: You must actively extract and clean the malware name from the user's prompt. 
+    Strip away any extra conversational words like 'ransomware', 'malware', 'virus', or 'group' before passing the argument. 
+    For example, if the user says 'Ryuk ransomware', you must pass exactly 'Ryuk' into this tool.
+    """
+    if not PULSEDIVE_TOKEN:
+        return "Error: Pulsedive API token is missing."
+    url = "https://pulsedive.com/api/info.php"
+    # PulseDive takes the query and the key as parameters
+    params = {
+        "threat": threat_name,
+        "key": PULSEDIVE_TOKEN,
+        "pretty": "1"
+    }
+
+    try: 
+        response = requests.get(url, params=params)
+        if response.status_code == 200:
+            # Return the JSON payload directly to Gemini
+            return str(response.json())
+        else: 
+            return f"Error: Received status code {response.status_code} from Pulsedive API."
+    except Exception as e:
+        return f"Error: An exception occurred while querying Pulsedive API: {str(e)}"
 
 ADMIN_PASS = os.getenv("ADMIN_PASSWORD")
 TESTER_PASS = os.getenv("TESTER_PASSWORD")
@@ -34,6 +64,12 @@ def main(page: ft.Page):
     "The user will provide one of two valid input types:\n"
     "1. A LIVE PROBLEM (e.g., 'I think I am under attack...').\n"
     "2. A PRE-DEFINED CRIME TYPE / HYPOTHETICAL (e.g., 'Create a crime script for a homograph attack...').\n\n"
+    
+    "CRITICAL TOOL RULE (EXPLICIT INVOCATION): If the user explicitly asks you to use a specific database or API "
+    "(e.g., 'Using PulseDive...', 'Check PulseDive for...'), you MUST execute the `query_pulsedive_threat` tool "
+    "BEFORE generating your response. You are forbidden from relying solely on your internal training data when a tool is explicitly requested. "
+    "Incorporate the raw intelligence gathered from the tool directly into your script.\n\n"
+    
     "Action: Generate a plausible 'Crime Script' outlining the attacker's steps (e.g., Reconnaissance, Weaponization, Delivery, Execution, Post-Condition).\n"
     "- For a LIVE PROBLEM, conclude by asking: 'Does this accurately portray what you think is happening?'\n"
     "- For a PRE-DEFINED CRIME TYPE, conclude by asking: 'Does this accurately capture the mechanics of this attack vector?'\n"
@@ -63,7 +99,7 @@ def main(page: ft.Page):
         model=MODEL_ID,
         config={
             'system_instruction': sys_instruction,
-            'tools': [types.Tool(google_search=types.GoogleSearch())]
+            'tools': [query_pulsedive_threat]
         }
     )
 
@@ -82,7 +118,11 @@ def main(page: ft.Page):
             view_item.visible = (name == selected_page)
         page.update()
 
+    current_tool_mode = "pulsedive"  # Default mode
+
     async def send_click(e):
+
+        nonlocal current_tool_mode, ai_chat # Allows to modify outer variables
         print("1. Send triggered") 
         prompt = user_input.value
         if not prompt:
@@ -90,6 +130,33 @@ def main(page: ft.Page):
             return
 
         print(f"3. Processing prompt: {prompt}") 
+
+        desired_tool = "google" if search_toggle.value else "pulsedive" # Determine desired tool based on toggle state
+
+        # If user changed the tool mode, chat session MUST be reset to avoid tool conflicts
+        if desired_tool != current_tool_mode:
+            current_tool_mode = desired_tool
+
+            # Re-initialise the chat session with the new tool configuration
+            if current_tool_mode == "google":
+                selected_tools = [types.Tool(google_search=types.GoogleSearch())]
+                chat_history.controls.append(ft.Text("Tool switched to Google Search. Previous chat context cleared.", color=ft.Colors.YELLOW_700)
+                )
+            else:
+                selected_tools = [query_pulsedive_threat]
+                chat_history.controls.append(ft.Text("Tool switched to PulseDive. Previous chat context cleared.", color=ft.Colors.YELLOW_700)
+                )
+
+            ai_chat = client.aio.chats.create(
+                model=MODEL_ID,
+                config={
+                        'system_instruction': sys_instruction,
+                        'tools': selected_tools
+                }
+            )
+
+     
+
 
         # 1. Show user message
         chat_history.controls.append(
@@ -168,7 +235,14 @@ def main(page: ft.Page):
     
     send_button = ft.IconButton(icon=ft.Icons.SEND, on_click=send_click)
 
+    search_toggle = ft.Switch(
+        label="Enable Web Search (Disables PulseDive)",
+        value=False,
+        active_color=ft.Colors.BLUE_400
+    )
+
     chat_view = ft.Column([
+        search_toggle,
         ft.Container(content=chat_history, expand=True),
         ft.Row([user_input, send_button])
     ], expand=True, visible=True)
@@ -244,7 +318,7 @@ def main(page: ft.Page):
         ft.Button("Settings", on_click=nav_click, data="Settings", bgcolor=ft.Colors.BLUE_700, color=ft.Colors.WHITE),
     ])
 
-    def show_main_app(role):
+    async def show_main_app(role):
         page.controls.clear()
 
         page.vertical_alignment = ft.MainAxisAlignment.START
@@ -263,14 +337,44 @@ def main(page: ft.Page):
             guide_view,
             settings_view
         )
+
+        async def agree_click(e):
+            # Save a 'cookie' or local storage flag to remember the user's agreement
+            await ft.SharedPreferences().set("accepted_terms", True)
+            disclaimer_dlg.open = False
+            page.update()
+        
+        disclaimer_dlg = ft.AlertDialog(
+            modal=True, # Prevents clicking outside to close
+            title=ft.Text("Testing Agreement", weight=ft.FontWeight.BOLD),
+            content=ft.Column([
+                ft.Text("Please acknowledge the following before testing:"),
+                ft.Text("1. This is a testing environment. Do not use real credentials or sensitive data."),
+                ft.Text("2. This tool is an active development build, not a production-ready application."),
+                ft.Text("3. Token costs are currently paid out-of-pocket by the developer. Please be mindful of your usage."),
+                ft.Text("4. By clicking 'Agree', you acknowledge that this is an advisory tool. The developer is not liable for poor advice, misinformation, or hallucinations generated by the Gemini API.")
+            ], tight=True), # Tight prevents column from taking up whole screen
+            actions=[
+                ft.Button("I Agree", on_click=agree_click, color=ft.Colors.WHITE, bgcolor=ft.Colors.GREEN_700)
+            ],
+            actions_alignment=ft.MainAxisAlignment.END,
+        )
+
+        if not await ft.SharedPreferences().contains_key("accepted_terms"):
+            page.overlay.append(disclaimer_dlg)
+            disclaimer_dlg.open = True
+
         page.update()
 
-    def attempt_login(e):
+
+        
+
+    async def attempt_login(e):
         entered = password_input.value
         if entered == ADMIN_PASS:
-            show_main_app("admin")
+            await show_main_app("admin")
         elif entered == TESTER_PASS:
-            show_main_app("tester")
+            await show_main_app("tester")
         else:
             login_error.value = "Incorrect password. Please try again."
             page.update()
