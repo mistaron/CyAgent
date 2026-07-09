@@ -284,7 +284,45 @@ def main(page: ft.Page):
             title=ft.Text("FAQ", weight=ft.FontWeight.BOLD),
             controls=[
                 ft.Container(
-                    content=ft.Markdown("FAQ text here"),
+                    content=ft.Markdown(
+                        textwrap.dedent("""
+                        **Q. What is Crime Scripting?**
+
+                        A. Crime Scripting is a method in criminology to define crimes as pre-defined step-by-step procedures, rather than isolated single events, as well as being based on Rational Choice Theory. The term 'Crime Scripting' was coined by Derek B. Cornish.
+
+                        **Q. What is Rational Choice Theory?**
+
+                        A. Rational Choice Theory is a theory created by Ronald R. Clarke and Derek B. Cornish. It proposes that typically, crimes are committed using a rational process of thinking. A criminal will rationally assess the risk and reward of committing a crime, to determine whether they should commit it or not, therefore in most cases, the circumstances of committing the crime are based on immediate environmental factors rather than just the offender's stable disposition. An example of this in effect:
+
+                        *Bob is eating at an empty restaurant. He has finished eating and notices that the staff are in the kitchen, there are no other customers, and no cameras. He therefore rationalises that he can leave without paying, as he is very unlikely to be caught (risk), and will save money (reward).*
+
+                        **Q. How much does the Gemini API cost to use search grounding?**
+
+                        A. For each prompt that requires a Google search from Gemini, it costs 1p/2p. I have ~£10 of credits, and will not be spending any more. So if you are a tester, use search grounding wisely.
+
+                        **Q. Why do I have to choose between Google Searching and cybersecurity API usage? Why not both?**
+
+                        A. Currently, Gemini's search tool cannot be used together with any other APIs.
+
+                        **Q. I have accidentally lost my testing password. What should I do?**
+
+                        A. Please email me at batesjst@outlook.com, and I will send you the password again. Please also use this email to send bug reports.
+
+                        **Q. Has crime scripting seen practical use?**
+
+                        A. Yes. It has seen practical use both generally, and in the cyber space. Examples of users include the Australian Institute of Criminology investigating cyber-fraud, the US National Institute of Justice (NIJ) to investigate stolen data, and an official guide for crime scripting to prevent wilderness problems (e.g. poaching) to be used by national governments, researchers, and law enforcement. However, the method is not ubiquitous yet.
+
+                        **Q. Could I not just go onto Gemini's website and ask it to create a crime script instead?**
+
+                        A. While you could do this, it will not be as accurate nor as reliable as CyAgent. We have carefully tailored the instructions for Gemini so that the responses are structured as a crime script, and consistent. Furthermore, the access to cybersecurity APIs and documents allows Gemini to access more obscure and detailed information on a specific cyber crime that it may not normally have access to (e.g. a very recent type of malware or vulnerability).
+
+                        **Q. What is the core purpose of CyAgent?**
+
+                        A. On its own, CyAgent is best used retroactively as a way to create a crime script based on a crime that has already happened, in order to identify the intervention points of said crime. Therefore if that crime is to happen again, someone like a SOC analyst could identify the stage of the crime, and then the blue team could implement a defense based on one of the suggested intervention points. 
+
+                        CyAgent can also be used in a theoretical sense to predict crime scripts of events that have not yet happened, but this is less reliable due to the unpredictability of a future crime. Ideally, CyAgent would be built into a overall cybersecurity system to be the retroactive protection, or to act on its own in an investigative role.
+                        """).strip()
+                    ),
                     padding=20,
                 )
             ]
