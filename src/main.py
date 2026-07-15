@@ -410,6 +410,8 @@ def main(page: ft.Page):
     async def attempt_login(e):
         entered = password_input.value
         if entered == ADMIN_PASS:
+            # Save a flag to remember this device as an admin
+            await ft.SharedPreferences().set("is_admin", True)
             await show_main_app("admin")
         elif entered == TESTER_PASS:
             await show_main_app("tester")
@@ -434,17 +436,32 @@ def main(page: ft.Page):
 
 
     # --- 5. PAGE LAYOUT ---
-    page.add(
-        ft.Column([
-            ft.Icon(ft.Icons.SECURITY, size=50, color=ft.Colors.BLUE_400),
-            ft.Text("Decision Support System", size=24, weight=ft.FontWeight.BOLD),
-            ft.Text("If you have been granted access by the developer, you will have been given a password. Enter it below.", size=14, color=ft.Colors.WHITE_54),
-            ft.Container(height=15),
-            password_input,
-            login_error,
-            login_btn
-        ], alignment=ft.MainAxisAlignment.CENTER, horizontal_alignment=ft.CrossAxisAlignment.CENTER)
-    )
+    # --- 5. PAGE LAYOUT ---
+    async def load_initial_screen():
+        # Check storage asynchronously before rendering the first screen
+        has_admin = await ft.SharedPreferences().contains_key("is_admin")
+        is_admin = await ft.SharedPreferences().get("is_admin") if has_admin else False
+
+        if is_admin:
+            # Bypass login and launch the main app directly
+            await show_main_app("admin")
+        else:
+            # User is not recognized; show the login screen
+            page.add(
+                ft.Column([
+                    ft.Icon(ft.Icons.SECURITY, size=50, color=ft.Colors.BLUE_400),
+                    ft.Text("Decision Support System", size=24, weight=ft.FontWeight.BOLD),
+                    ft.Text("If you have been granted access by the developer, you will have been given a password. Enter it below.", size=14, color=ft.Colors.WHITE_54),
+                    ft.Container(height=15),
+                    password_input,
+                    login_error,
+                    login_btn
+                ], alignment=ft.MainAxisAlignment.CENTER, horizontal_alignment=ft.CrossAxisAlignment.CENTER)
+            )
+            page.update()
+
+    # Execute the async check within the synchronous main function
+    page.run_task(load_initial_screen)
 
 # Use ft.run(main) for the latest Flet versions
 if __name__ == "__main__":
