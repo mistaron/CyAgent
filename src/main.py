@@ -1,6 +1,7 @@
 import flet as ft
 import requests
 import os
+import base64
 import asyncio
 import textwrap
 from google import genai
@@ -42,6 +43,58 @@ def query_pulsedive_threat(threat_name: str) -> str:
             return f"Error: Received status code {response.status_code} from Pulsedive API."
     except Exception as e:
         return f"Error: An exception occurred while querying Pulsedive API: {str(e)}"
+    
+def query_virustotal(indicator: str) -> str:
+    """
+    Searches the VirusTotal v3 API to identify a file (by hash) or a URL.
+    Use this tool whenever the user provides a hash or URL to get threat intelligence, tags, and malware names.
+    CRITICAL INSTRUCTION: You must pass ONLY the raw alphanumeric hash or the raw URL.
+    """
+    indicator = indicator.strip()
+    api_key = os.environ.get("VIRUSTOTAL_API_KEY")
+    
+    if not api_key:
+        return "Error: VIRUSTOTAL_API_KEY not found in environment variables."
+
+    headers = {
+        "accept": "application/json",
+        "x-apikey": api_key
+    }
+    
+    # Auto-detect if the indicator is a Hash (MD5=32, SHA1=40, SHA256=64 hex chars)
+    is_hash = len(indicator) in (32, 40, 64) and all(c in "0123456789abcdefABCDEF" for c in indicator.lower())
+    
+    try:
+        if is_hash:
+            # Route to the Files endpoint
+            url = f"https://www.virustotal.com/api/v3/files/{indicator.lower()}"
+        else:
+            # Route to the URLs endpoint (VT requires base64 url-safe encoding without padding)
+            url_id = base64.urlsafe_b64encode(indicator.encode()).decode().strip("=")
+            url = f"https://www.virustotal.com/api/v3/urls/{url_id}"
+
+        response = requests.get(url, headers=headers)
+        
+        if response.status_code == 200:
+            data = response.json().get("data", {}).get("attributes", {})
+            
+            # Extract only the most valuable threat intelligence to save AI context space
+            summary = {
+                "meaningful_name": data.get("meaningful_name", "Unknown"),
+                "names": data.get("names", [])[:5],  # Top 5 known aliases
+                "tags": data.get("tags", []),
+                "popular_threat_classification": data.get("popular_threat_classification", {}),
+                "malicious_votes": data.get("last_analysis_stats", {}).get("malicious", 0)
+            }
+            return f"VirusTotal Results: {str(summary)}"
+            
+        elif response.status_code == 404:
+            return f"Result: Indicator '{indicator}' not found in the VirusTotal database."
+        else: 
+            return f"Error: Received status code {response.status_code} from VirusTotal API. {response.text}"
+            
+    except Exception as e:
+        return f"Error: An exception occurred while querying VirusTotal API: {str(e)}"
 
 ADMIN_PASS = os.getenv("ADMIN_PASSWORD")
 TESTER_PASS = os.getenv("TESTER_PASSWORD")
@@ -66,9 +119,16 @@ def main(page: ft.Page):
     "2. A PRE-DEFINED CRIME TYPE / HYPOTHETICAL (e.g., 'Create a crime script for a homograph attack...').\n\n"
     
     "CRITICAL TOOL RULE (EXPLICIT INVOCATION): If the user explicitly asks you to use a specific database or API "
-    "(e.g., 'Using PulseDive...', 'Check PulseDive for...'), you MUST execute the `query_pulsedive_threat` tool "
-    "BEFORE generating your response. You are forbidden from relying solely on your internal training data when a tool is explicitly requested. "
-    "Incorporate the raw intelligence gathered from the tool directly into your script.\n\n"
+    "(e.g., 'Using PulseDive...', 'Check this on VirusTotal...'), you MUST execute the relevant tool "
+    "(`query_pulsedive_threat` or `query_virustotal`) BEFORE generating your response. "
+    
+    "If the tool returns a 'not found' error, you MUST politely refuse to generate the crime script. Explain that "
+    "without successfully identifying the file or URL via the API, you lack the necessary context to build an accurate script, "
+    "and ask if they have another hash or URL to test. "
+    
+    "If the tool confirms it is malicious, look closely at the returned data (such as 'tags', 'names', or 'popular_threat_classification') "
+    "to identify the specific malware family. Once the API reveals the malware family name, you are PERMITTED to use your own "
+    "internal training data to cross-reference that malware and build a highly specific and accurate crime script.\n\n"
     
     "Action: Generate a plausible 'Crime Script' outlining the attacker's steps (e.g., Reconnaissance, Weaponization, Delivery, Execution, Post-Condition).\n"
     "- For a LIVE PROBLEM, conclude by asking: 'Does this accurately portray what you think is happening?'\n"
@@ -99,7 +159,7 @@ def main(page: ft.Page):
         model=MODEL_ID,
         config={
             'system_instruction': sys_instruction,
-            'tools': [query_pulsedive_threat]
+            'tools': [query_pulsedive_threat, query_virustotal]  # Include both tools for potential use
         }
     )
 
@@ -143,7 +203,7 @@ def main(page: ft.Page):
                 chat_history.controls.append(ft.Text("Tool switched to Google Search. Previous chat context cleared.", color=ft.Colors.YELLOW_700)
                 )
             else:
-                selected_tools = [query_pulsedive_threat]
+                selected_tools = [query_pulsedive_threat, query_virustotal]
                 chat_history.controls.append(ft.Text("Tool switched to PulseDive. Previous chat context cleared.", color=ft.Colors.YELLOW_700)
                 )
 
@@ -258,7 +318,7 @@ def main(page: ft.Page):
                         The AI in this application is designed to handle conversations in a structured manner. It is important to follow the advice set out in this guide to avoid unexpected issues.
 
                         ### 1. Initial Input
-                        When initiating the conversation, **begin with either asking for a crime script of a specific cyber crime type** *(e.g., 'Give me a crime script for spear phishing')*, or a scenario of a live problem *(e.g., 'I think I have been hacked and my files have been encrypted...')*. While this level of brevity is permitted, the more detailed your initial prompt, the more likely you will receive an accurate and relevant crime script. 
+                        When initiating the conversation, **begin with either asking for a crime script of a specific cyber crime type** *(e.g., 'Give me a crime script for spear phishing')*, or a scenario of a live problem *(e.g., 'I think I have been hacked and my files have been encrypted...')*. While this level of brevity is permitted, the more detailed your initial prompt, the more likely you will receive an accurate and relevant crime script. If you wish to invoke PulseDive or VirusTotal, you must explicitly request it in your prompt. VirusTotal can parse valid hashes or URLs, while PulseDive can parse malware family names, threat actor groups, and campaigns. If you do not explicitly request a tool, the AI will not use it.
 
                         ### 2. Script Refinement
                         The AI will respond with a crime script based on your prompt and will ask for your feedback on it. If you are *not* happy with it, recommend adjustments to the script, and the AI will make relevant changes. Continue this loop until you are satisfied with the script.
@@ -470,3 +530,4 @@ if __name__ == "__main__":
 
 
 # Message to test the search capability: Search the web for a zero-day vulnerability reported this current week. Create a crime script based on how an attacker would exploit it.
+# Message to test VT: Using VirusTotal, create a crime script based on the execution of a file with this hash: 24d004a104d4d54034dbcffc2a4b19a11f39008a575aa614ea04703480b1022c
