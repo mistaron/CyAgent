@@ -1,6 +1,7 @@
 import flet as ft
 import requests
 import os
+import urllib.parse
 import base64
 import asyncio
 import textwrap
@@ -107,7 +108,64 @@ def main(page: ft.Page):
     page.theme_mode = ft.ThemeMode.DARK
     page.padding = 20
 
-    # --- 2. SYSTEM INSTRUCTIONS & CHAT INITIALIZATION ---
+    # --- 2. SETTINGS CONTROL AND LOGIC ---
+    async def save_setting(key, value):
+        await ft.SharedPreferences().set(key, value)
+
+    def theme_changed(e):
+        page.theme_mode = ft.ThemeMode.DARK if e.control.value else ft.ThemeMode.LIGHT
+        page.update()
+        page.run_task(save_setting, "dark_mode", e.control.value)
+
+    currency_dropdown = ft.Dropdown(
+        label="Currency Indicator",
+        options=[ft.dropdown.Option("GBP (£)"), ft.dropdown.Option("USD ($)"), ft.dropdown.Option("EUR (€)")],
+        value="GBP (£)"
+    )
+    currency_dropdown.on_change = lambda e: page.run_task(save_setting, "currency", e.control.value)
+
+    temp_slider = ft.Slider(
+        label="Temperature (Creativity): {value}",
+        min=0.0, max=2.0, divisions=20, value=1.0
+    )
+    temp_slider.on_change = lambda e: page.run_task(save_setting, "temperature", e.control.value)
+
+    verbosity_dropdown = ft.Dropdown(
+        label="Response Verbosity",
+        options=[ft.dropdown.Option("Concise"), ft.dropdown.Option("Normal"), ft.dropdown.Option("Verbose")],
+        value="Normal"
+    )
+    verbosity_dropdown.on_change = lambda e: page.run_task(save_setting, "verbosity", e.control.value)
+
+    theme_switch = ft.Switch(label="Dark Mode", value=True)
+    theme_switch.on_change = theme_changed
+
+    async def wipe_storage_click(e):
+        await ft.SharedPreferences().clear()
+        snack = ft.SnackBar(ft.Text("Storage wiped. Please refresh the page to return to the login screen."))
+        page.overlay.append(snack)
+        snack.open = True
+        page.update()
+
+    # --- 3. CHAT CONTROLS ---
+    chat_history = ft.Column(scroll=ft.ScrollMode.ADAPTIVE, expand=True, auto_scroll=True)
+
+    def export_chat_click(e):
+        chat_content = "CyAgent Chat Export\n\n"
+        for ctrl in chat_history.controls:
+            try:
+                if hasattr(ctrl, 'controls'):
+                    for sub_ctrl in ctrl.controls:
+                        if hasattr(sub_ctrl, 'value') and sub_ctrl.value:
+                            chat_content += f"{sub_ctrl.value}\n\n"
+                elif hasattr(ctrl, 'value') and ctrl.value:
+                    chat_content += f"{ctrl.value}\n\n"
+            except Exception:
+                pass
+        encoded = urllib.parse.quote(chat_content)
+        page.launch_url(f"data:text/plain;charset=utf-8,{encoded}")
+
+    # --- 4. SYSTEM INSTRUCTIONS & CHAT INITIALIZATION ---
     # We define these once so the AI maintains its "State Machine" personality
     sys_instruction = (
     "You are a Cybersecurity Decision Support System based on Crime Scripting. "
@@ -153,19 +211,37 @@ def main(page: ft.Page):
     "PHASE 3: GUIDED EXECUTION\n"
     "Once the user selects an intervention, provide clear, step-by-step technical instructions to implement or simulate that defensive control."
 )
-
-    # Initialize the persistent chat session with memory
-    ai_chat = client.aio.chats.create(
-        model=MODEL_ID,
-        config={
-            'system_instruction': sys_instruction,
-            'tools': [query_pulsedive_threat, query_virustotal]  # Include both tools for potential use
-        }
-    )
-
     
+    # Helper function to bundle settings into the chat API configuration
+    def create_ai_chat(selected_tools=None):
+        if selected_tools is None:
+            selected_tools = [query_pulsedive_threat, query_virustotal]
+        
+        # Grab current UI values
+        current_currency = currency_dropdown.value
+        current_verbosity = verbosity_dropdown.value
+        current_temp = float(temp_slider.value)
+            
+        # Dynamically append instructions based on settings
+        dynamic_sys_instruction = sys_instruction + (
+            f"\n\nUSER SETTINGS OVERRIDE: You must present all financial costs in {current_currency}. "
+            f"You must make your responses {current_verbosity} in length."
+        )
 
-    # --- 3. LOGIC FUNCTIONS ---
+        # Initialize the persistent chat session with memory and apply instructions
+        return client.aio.chats.create(
+            model=MODEL_ID,
+            config={
+                'system_instruction': dynamic_sys_instruction,
+                'temperature': current_temp,
+                'tools': selected_tools
+            }
+        )
+    
+    # Initialize the first chat instance
+    ai_chat = create_ai_chat()
+
+    # --- 5. LOGIC FUNCTIONS ---
     def nav_click(e):
         selected_page = e.control.data
         for btn in nav_row.controls:
@@ -178,7 +254,7 @@ def main(page: ft.Page):
             view_item.visible = (name == selected_page)
         page.update()
 
-    current_tool_mode = "pulsedive"  # Default mode
+    current_tool_mode = "API"  # Default mode
 
     async def send_click(e):
 
@@ -191,7 +267,7 @@ def main(page: ft.Page):
 
         print(f"3. Processing prompt: {prompt}") 
 
-        desired_tool = "google" if search_toggle.value else "pulsedive" # Determine desired tool based on toggle state
+        desired_tool = "google" if search_toggle.value else "API" # Determine desired tool based on toggle state
 
         # If user changed the tool mode, chat session MUST be reset to avoid tool conflicts
         if desired_tool != current_tool_mode:
@@ -207,15 +283,8 @@ def main(page: ft.Page):
                 chat_history.controls.append(ft.Text("Tool switched to PulseDive. Previous chat context cleared.", color=ft.Colors.YELLOW_700)
                 )
 
-            ai_chat = client.aio.chats.create(
-                model=MODEL_ID,
-                config={
-                        'system_instruction': sys_instruction,
-                        'tools': selected_tools
-                }
-            )
-
-     
+            # Re-create chat using the helper function so settings are preserved!
+            ai_chat = create_ai_chat(selected_tools=selected_tools)
 
 
         # 1. Show user message
@@ -283,7 +352,7 @@ def main(page: ft.Page):
         
         print("6. UI reset complete.")
 
-    # --- 4. UI COMPONENTS ---
+    # --- 6. UI COMPONENTS ---
     chat_history = ft.Column(scroll=ft.ScrollMode.ADAPTIVE, expand=True, auto_scroll=True)
 
     user_input = ft.TextField(
@@ -339,7 +408,6 @@ def main(page: ft.Page):
                 )
             ]
         ),
-
         ft.ExpansionTile(
             title=ft.Text("FAQ", weight=ft.FontWeight.BOLD),
             controls=[
@@ -387,7 +455,6 @@ def main(page: ft.Page):
                 )
             ]
         ),
-
         ft.ExpansionTile(
             title=ft.Text("Disclaimers", weight=ft.FontWeight.BOLD),
             controls=[
@@ -401,8 +468,25 @@ def main(page: ft.Page):
 
     settings_view = ft.Column([
         ft.Text("Settings", size=24, weight=ft.FontWeight.BOLD),
-        ft.Text("Settings will go here")
-    ], expand=True, visible=False)
+        ft.Divider(),
+        
+        ft.Text("Appearance", weight=ft.FontWeight.BOLD),
+        theme_switch,
+        ft.Container(height=10),
+        
+        ft.Text("AI Parameters", weight=ft.FontWeight.BOLD),
+        currency_dropdown,
+        verbosity_dropdown,
+        ft.Text("Temperature (Lower = more rigid/factual, Higher = more creative/random)", size=12, color=ft.Colors.GREY_400),
+        temp_slider,
+        ft.Container(height=10),
+        
+        ft.Text("Data Management", weight=ft.FontWeight.BOLD),
+        ft.Row([
+            ft.ElevatedButton("Export Chat Log", icon=ft.Icons.DOWNLOAD, on_click=export_chat_click),
+            ft.ElevatedButton("Wipe Local Storage", icon=ft.Icons.DELETE_FOREVER, color=ft.Colors.RED, on_click=wipe_storage_click)
+        ])
+    ], expand=True, visible=False, scroll=ft.ScrollMode.ADAPTIVE)
 
     views = {
         "Chat": chat_view,
@@ -494,10 +578,31 @@ def main(page: ft.Page):
     login_btn = ft.Button("Login", on_click=attempt_login)
 
 
-
-    # --- 5. PAGE LAYOUT ---
-    # --- 5. PAGE LAYOUT ---
+    # --- 8. PAGE LAYOUT ---
     async def load_initial_screen():
+        nonlocal ai_chat
+        prefs = ft.SharedPreferences()
+
+        # Load custom settings
+        if await prefs.contains_key("dark_mode"):
+            is_dark = await prefs.get("dark_mode")
+            theme_switch.value = is_dark
+            page.theme_mode = ft.ThemeMode.DARK if is_dark else ft.ThemeMode.LIGHT
+
+        if await prefs.contains_key("currency"):
+            currency_dropdown.value = await prefs.get("currency")
+
+        if await prefs.contains_key("temperature"):
+            temp_slider.value = float(await prefs.get("temperature"))
+
+        if await prefs.contains_key("verbosity"):
+            verbosity_dropdown.value = await prefs.get("verbosity")
+
+        page.update()
+
+        # Re-initialize ai_chat with the settings just loaded from local storage
+        ai_chat = create_ai_chat()
+
         # Check storage asynchronously before rendering the first screen
         has_admin = await ft.SharedPreferences().contains_key("is_admin")
         is_admin = await ft.SharedPreferences().get("is_admin") if has_admin else False
