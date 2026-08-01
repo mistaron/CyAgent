@@ -156,7 +156,7 @@ def main(page: ft.Page):
         # Loop through chat history and extract text
         for ctrl in chat_history.controls:
             try:
-                # Check if the control directly has text (like your Markdown responses)
+                # Check if the control directly has text
                 if hasattr(ctrl, 'value') and ctrl.value:
                     chat_content += f"{ctrl.value}\n\n"
                 # Check if the control is a container (like a Row or Column) and check its children
@@ -270,6 +270,34 @@ def main(page: ft.Page):
 
     current_tool_mode = "API"  # Default mode
 
+    async def apply_settings_click(e):
+        nonlocal ai_chat, current_tool_mode
+        
+        # Determine which tools are currently active
+        if current_tool_mode == "google":
+            selected_tools = [types.Tool(google_search=types.GoogleSearch())]
+        else:
+            selected_tools = [query_pulsedive_threat, query_virustotal]
+            
+        # Re-initialize the chat session using the helper function
+        ai_chat = create_ai_chat(selected_tools=selected_tools)
+        
+        # Clear the chat history and add a notification bubble
+        chat_history.controls.clear()
+        chat_history.controls.append(
+            ft.Text("Settings applied. Chat context has been cleared.", color=ft.Colors.GREEN_400)
+        )
+        
+        # Show a green confirmation popup
+        snack = ft.SnackBar(
+            content=ft.Text("Settings applied successfully!"), 
+            bgcolor=ft.Colors.GREEN_700
+        )
+        page.overlay.append(snack)
+        snack.open = True
+        
+        page.update()
+
     async def send_click(e):
 
         nonlocal current_tool_mode, ai_chat # Allows to modify outer variables
@@ -294,7 +322,7 @@ def main(page: ft.Page):
                 )
             else:
                 selected_tools = [query_pulsedive_threat, query_virustotal]
-                chat_history.controls.append(ft.Text("Tool switched to PulseDive. Previous chat context cleared.", color=ft.Colors.YELLOW_700)
+                chat_history.controls.append(ft.Text("Tool switched to external APIs. Previous chat context cleared.", color=ft.Colors.YELLOW_700)
                 )
 
             # Re-create chat using the helper function so settings are preserved!
@@ -493,12 +521,13 @@ def main(page: ft.Page):
         verbosity_dropdown,
         ft.Text("Temperature (Lower = more rigid/factual, Higher = more creative/random)", size=12, color=ft.Colors.GREY_400),
         temp_slider,
+        ft.Container(height=5),
+        ft.Button("Apply Settings & Restart Chat", icon=ft.Icons.RESTART_ALT, on_click=apply_settings_click),
         ft.Container(height=10),
-        
         ft.Text("Data Management", weight=ft.FontWeight.BOLD),
         ft.Row([
-            ft.ElevatedButton("Export Chat Log", icon=ft.Icons.DOWNLOAD, on_click=export_chat_click),
-            ft.ElevatedButton("Wipe Local Storage", icon=ft.Icons.DELETE_FOREVER, color=ft.Colors.RED, on_click=wipe_storage_click)
+            ft.Button("Export Chat Log", icon=ft.Icons.DOWNLOAD, on_click=export_chat_click),
+            ft.Button("Wipe Local Storage", icon=ft.Icons.DELETE_FOREVER, color=ft.Colors.RED, on_click=wipe_storage_click)
         ])
     ], expand=True, visible=False, scroll=ft.ScrollMode.ADAPTIVE)
 
@@ -526,7 +555,7 @@ def main(page: ft.Page):
             settings_view.controls.append(ft.Text("Admin Mode: Full access", color=ft.Colors.GREEN_700))
 
         page.add(
-            ft.Text("Cyber Crime Scripting Framework", size=30, weight=ft.FontWeight.BOLD),
+            ft.Text("CyAgent - A Cyber Crime Scripting Tool", size=30, weight=ft.FontWeight.BOLD),
             nav_row,
             ft.Divider(),
             chat_view,
@@ -535,7 +564,7 @@ def main(page: ft.Page):
         )
 
         async def agree_click(e):
-            # Save a 'cookie' or local storage flag to remember the user's agreement
+            # Save local storage flag to remember the user's agreement (same functionality as a cookie)
             await ft.SharedPreferences().set("accepted_terms", True)
             disclaimer_dlg.open = False
             page.update()
@@ -630,7 +659,7 @@ def main(page: ft.Page):
             page.add(
                 ft.Column([
                     ft.Icon(ft.Icons.SECURITY, size=50, color=ft.Colors.BLUE_400),
-                    ft.Text("Decision Support System", size=24, weight=ft.FontWeight.BOLD),
+                    ft.Text("CyAgent", size=24, weight=ft.FontWeight.BOLD),
                     ft.Text("If you have been granted access by the developer, you will have been given a password. Enter it below.", size=14, color=ft.Colors.WHITE_54),
                     ft.Container(height=15),
                     password_input,
