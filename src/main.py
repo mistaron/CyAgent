@@ -4,6 +4,7 @@ import os
 import urllib.parse
 import base64
 import asyncio
+import time
 import textwrap
 from google import genai
 from google.genai import types
@@ -602,6 +603,10 @@ def main(page: ft.Page):
             await ft.SharedPreferences().set("is_admin", True)
             await show_main_app("admin")
         elif entered == TESTER_PASS:
+            # Calculate expiry time: current time + 7 days (in seconds)
+            expiry_timestamp = time.time() + (7 * 24 * 60 * 60)
+            await ft.SharedPreferences().set("is_tester", True)
+            await ft.SharedPreferences().set("tester_expiry", expiry_timestamp)
             await show_main_app("tester")
         else:
             login_error.value = "Incorrect password. Please try again."
