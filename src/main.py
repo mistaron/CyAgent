@@ -6,6 +6,7 @@ import base64
 import asyncio
 import time
 import textwrap
+import json
 from google import genai
 from google.genai import types
 from dotenv import load_dotenv
@@ -143,6 +144,12 @@ def main(page: ft.Page):
 
     async def wipe_storage_click(e):
         await ft.SharedPreferences().clear()
+        # Clear the in-memory chat UI as well
+        try:
+            chat_history.controls.clear()
+            page.update()
+        except Exception:
+            pass
         snack = ft.SnackBar(ft.Text("Storage wiped. Please refresh the page to return to the login screen."))
         page.overlay.append(snack)
         snack.open = True
@@ -179,6 +186,71 @@ def main(page: ft.Page):
         page.overlay.append(snack)
         snack.open = True
         page.update()
+
+    # --- Chat persistence helpers ---
+    async def save_chat_to_prefs():
+        try:
+            entries = []
+            for ctrl in chat_history.controls:
+                try:
+                    # Prefer structured markdown when available
+                    if hasattr(ctrl, 'text') and ctrl.text:
+                        content = ctrl.text
+                        typ = 'text'
+                    elif hasattr(ctrl, 'value') and ctrl.value:
+                        content = ctrl.value
+                        # Heuristic: treat longer entries with markdown-like content as markdown
+                        typ = 'markdown' if '\n' in str(content) or ('**' in str(content) or '```' in str(content)) else 'text'
+                    elif hasattr(ctrl, 'controls'):
+                        # collect textual children
+                        sub_texts = []
+                        for sub in ctrl.controls:
+                            if hasattr(sub, 'value') and sub.value:
+                                sub_texts.append(str(sub.value))
+                            elif hasattr(sub, 'text') and sub.text:
+                                sub_texts.append(str(sub.text))
+                        if sub_texts:
+                            content = "\n".join(sub_texts)
+                            typ = 'text'
+                        else:
+                            continue
+                    else:
+                        continue
+
+                    entries.append({'type': typ, 'content': str(content)})
+                except Exception:
+                    continue
+
+            await ft.SharedPreferences().set("chat_history", json.dumps(entries))
+        except Exception as e:
+            print(f"Failed to save chat: {e}")
+
+    async def restore_chat_from_prefs():
+        try:
+            prefs = ft.SharedPreferences()
+            if await prefs.contains_key("chat_history"):
+                raw = await prefs.get("chat_history")
+                if raw:
+                    try:
+                        entries = json.loads(raw)
+                    except Exception:
+                        entries = []
+
+                    chat_history.controls.clear()
+                    for item in entries:
+                        typ = item.get('type', 'text')
+                        content = item.get('content', '')
+                        if not content:
+                            continue
+                        if typ == 'markdown':
+                            chat_history.controls.append(
+                                ft.Markdown(content, selectable=True, extension_set=ft.MarkdownExtensionSet.GITHUB_WEB)
+                            )
+                        else:
+                            chat_history.controls.append(ft.Text(content))
+                    page.update()
+        except Exception as e:
+            print(f"Failed to restore chat: {e}")
 
     # --- 4. SYSTEM INSTRUCTIONS & CHAT INITIALIZATION ---
     # We define these once so the AI maintains its "State Machine" personality
@@ -334,6 +406,8 @@ def main(page: ft.Page):
         chat_history.controls.append(
             ft.Text(f"You: {prompt}", weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_200)
         )
+        # Persist the updated chat after adding the user's message
+        page.run_task(save_chat_to_prefs)
         
         # 2. CREATE TEMPORARY "THINKING" BUBBLE
         thinking_bubble = ft.Row([
@@ -374,6 +448,8 @@ def main(page: ft.Page):
                     code_theme="atom-one-dark",
                 )
             )
+            # Persist the updated chat after adding the AI response
+            page.run_task(save_chat_to_prefs)
             
             
                 
@@ -413,8 +489,51 @@ def main(page: ft.Page):
         active_color=ft.Colors.BLUE_400
     )
 
+    # Confirmation dialog for deleting chat
+    async def perform_delete_chat():
+        try:
+            await ft.SharedPreferences().set("chat_history", json.dumps([]))
+            chat_history.controls.clear()
+            page.update()
+            snack = ft.SnackBar(content=ft.Text("Chat deleted. You can start fresh now."), bgcolor=ft.Colors.GREEN_700)
+            page.overlay.append(snack)
+            snack.open = True
+        except Exception as ex:
+            print(f"Failed to delete chat: {ex}")
+
+    def on_confirm_delete(e):
+        # run the async delete task
+        page.run_task(perform_delete_chat)
+        delete_confirm_dlg.open = False
+        page.update()
+
+    def on_cancel_delete(e):
+        delete_confirm_dlg.open = False
+        page.update()
+
+    delete_confirm_dlg = ft.AlertDialog(
+        modal=True,
+        title=ft.Text("Delete Chat", weight=ft.FontWeight.BOLD),
+        content=ft.Text("Are you sure you want to delete the current chat? This cannot be undone."),
+        actions=[
+            ft.Button("Cancel", on_click=on_cancel_delete),
+            ft.Button("Delete", on_click=on_confirm_delete, color=ft.Colors.WHITE, bgcolor=ft.Colors.RED)
+        ],
+        actions_alignment=ft.MainAxisAlignment.END
+    )
+
+    delete_chat_btn = ft.Button("Delete Chat", icon=ft.Icons.DELETE_FOREVER, color=ft.Colors.WHITE, bgcolor=ft.Colors.RED, on_click=lambda e: open_delete_confirm(e))
+
+    def open_delete_confirm(e):
+        page.overlay.append(delete_confirm_dlg)
+        delete_confirm_dlg.open = True
+        page.update()
+
+    # Place the search toggle on the left and the delete button on the opposite end
+    toggle_row = ft.Row([search_toggle, delete_chat_btn], alignment=ft.MainAxisAlignment.SPACE_BETWEEN)
+
     chat_view = ft.Column([
-        search_toggle,
+        toggle_row,
         ft.Container(content=chat_history, expand=True),
         ft.Row([user_input, send_button])
     ], expand=True, visible=True)
@@ -555,8 +674,14 @@ def main(page: ft.Page):
         elif role == "admin":
             settings_view.controls.append(ft.Text("Admin Mode: Full access", color=ft.Colors.GREEN_700))
 
-        page.add(
+        # Header: title left, logo right (visible on all views)
+        header_row = ft.Row([
             ft.Text("CyAgent - A Cyber Crime Scripting Tool", size=30, weight=ft.FontWeight.BOLD),
+            ft.Image(src="src/assets/cyagent_noborder.png", width=80, height=80)
+        ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+
+        page.add(
+            header_row,
             nav_row,
             ft.Divider(),
             chat_view,
@@ -651,6 +776,9 @@ def main(page: ft.Page):
 
         # Re-initialize ai_chat with the settings just loaded from local storage
         ai_chat = create_ai_chat()
+
+        # Restore any persisted chat history
+        await restore_chat_from_prefs()
 
         # Check storage asynchronously before rendering the first screen
         has_admin = await ft.SharedPreferences().contains_key("is_admin")
