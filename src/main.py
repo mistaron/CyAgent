@@ -34,7 +34,7 @@ def query_pulsedive_threat(threat_name: str) -> str:
     params = {
         "threat": threat_name,
         "key": PULSEDIVE_TOKEN,
-        "pretty": "1"
+        "pretty": "1" # Makes reading the JSON easier for debugging in terminal
     }
 
     try: 
@@ -128,7 +128,7 @@ def main(page: ft.Page):
 
     temp_slider = ft.Slider(
         label="Temperature (Creativity): {value}",
-        min=0.0, max=2.0, divisions=20, value=1.0
+        min=0.0, max=2.0, divisions=10, round=1, value=1.0
     )
     temp_slider.on_change = lambda e: page.run_task(save_setting, "temperature", e.control.value)
 
@@ -347,7 +347,7 @@ def main(page: ft.Page):
         selected_page = e.control.data
         for btn in nav_row.controls:
             if btn.data == selected_page:
-                btn.bgcolor = ft.Colors.BLUE_900
+                btn.bgcolor = ft.Colors.BLUE_800
             else:
                 btn.bgcolor = ft.Colors.BLUE_700
 
@@ -673,10 +673,10 @@ def main(page: ft.Page):
     }
 
     nav_row = ft.Row([
-        ft.Button("Chat", on_click=nav_click, data="Chat", bgcolor=ft.Colors.BLUE_900, color=ft.Colors.WHITE),
-        ft.Button("Guide", on_click=nav_click, data="Guide", bgcolor=ft.Colors.BLUE_700, color=ft.Colors.WHITE),
-        ft.Button("Settings", on_click=nav_click, data="Settings", bgcolor=ft.Colors.BLUE_700, color=ft.Colors.WHITE),
-    ])
+        ft.Button("Chat", on_click=nav_click, data="Chat", bgcolor=ft.Colors.BLUE_800, color=ft.Colors.WHITE, expand=1, style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=0))),
+        ft.Button("Guide", on_click=nav_click, data="Guide", bgcolor=ft.Colors.BLUE_700, color=ft.Colors.WHITE, expand=1, style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=0))),
+        ft.Button("Settings", on_click=nav_click, data="Settings", bgcolor=ft.Colors.BLUE_700, color=ft.Colors.WHITE, expand=1, style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=0))),
+    ], width=float("inf"), spacing=0, height=48)
 
     async def show_main_app(role):
         page.controls.clear()
@@ -693,7 +693,7 @@ def main(page: ft.Page):
         header_row = ft.Row([
             ft.Text("CyAgent - A Cyber Crime Scripting Tool", size=30, weight=ft.FontWeight.BOLD),
             ft.Image(src="src/assets/cyagent_noborder.png", width=80, height=80)
-        ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+        ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER, height=80)
 
         page.add(
             header_row,
