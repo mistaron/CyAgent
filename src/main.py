@@ -516,10 +516,9 @@ def main(page: ft.Page):
             print(f"Failed to delete chat: {ex}")
 
     def on_confirm_delete(e):
-        # run the async delete task
-        page.run_task(perform_delete_chat)
         delete_confirm_dlg.open = False
         page.update()
+        page.run_task(perform_delete_chat)
 
     def on_cancel_delete(e):
         delete_confirm_dlg.open = False
@@ -539,7 +538,8 @@ def main(page: ft.Page):
     delete_chat_btn = ft.Button("Delete Chat", icon=ft.Icons.DELETE_FOREVER, color=ft.Colors.WHITE, bgcolor=ft.Colors.RED, on_click=lambda e: open_delete_confirm(e))
 
     def open_delete_confirm(e):
-        page.overlay.append(delete_confirm_dlg)
+        if delete_confirm_dlg not in page.overlay:
+            page.overlay.append(delete_confirm_dlg)
         delete_confirm_dlg.open = True
         page.update()
 
