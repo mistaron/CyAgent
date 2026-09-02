@@ -291,6 +291,7 @@ def main(page: ft.Page):
     "Once the user is satisfied with the script structure, pivot your next question based on the input type:\n"
     "- For a LIVE PROBLEM, ask: 'Which stage of this script do you believe you are currently in?'\n"
     "- For a PRE-DEFINED CRIME TYPE, ask: 'Which stage of this script would you like to explore or look at?'\n\n"
+    "- If there are no plausible intervention points for the selected stage, you MUST inform the user that no interventions are available and ask if they would like to select a different stage.\n"
     "Once the user selects a stage, provide 2 to 3 actionable interventions to disrupt the attack path. You MUST format these interventions as a single Markdown table with the following exact columns:\n\n"
     "| Intervention & Description | Cost | Effectiveness | Risk of Disruption |\n"
     "| :--- | :--- | :--- | :--- |\n"
@@ -832,3 +833,4 @@ if __name__ == "__main__":
 # Message to test the search capability: Search the web for a zero-day vulnerability reported this current week. Create a crime script based on how an attacker would exploit it.
 # Message to test VT: Using VirusTotal, create a crime script based on the execution of a file with this hash: 24d004a104d4d54034dbcffc2a4b19a11f39008a575aa614ea04703480b1022c
 # Message to test normal features: Create a crime script based on how an attacker might exploit a zero-day vulnerability from 2021 (you can choose the specific vulnerability CVE)
+# cb336a6e3fc0e9aa62b5768bffc207c09b372546636a5c58057a1b6d0708df06 (new malware)
