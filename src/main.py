@@ -834,3 +834,6 @@ if __name__ == "__main__":
 # Message to test VT: Using VirusTotal, create a crime script based on the execution of a file with this hash: 24d004a104d4d54034dbcffc2a4b19a11f39008a575aa614ea04703480b1022c
 # Message to test normal features: Create a crime script based on how an attacker might exploit a zero-day vulnerability from 2021 (you can choose the specific vulnerability CVE)
 # cb336a6e3fc0e9aa62b5768bffc207c09b372546636a5c58057a1b6d0708df06 (new malware)
+
+
+# Message test for presentation (Emotet malware):  Using VirusTotal, create a crime script based on the execution of a file with this hash: 859a41b911688b00e104e9c474fc7aaf7b1f2d6e885e8d7fbf11347bc2e21eaa
