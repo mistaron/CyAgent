@@ -1,4 +1,4 @@
-flet
-fastapi==0.108.0
+flet[web]==1.0.4
+fastapi==0.144.0
 google-genai
 python-dotenv
