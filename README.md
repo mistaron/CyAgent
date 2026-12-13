@@ -1,5 +1,9 @@
 # AiCcScriptApp app
 
+TO RUN THIS LOCALLY, YOU WILL NEED:
+Your own Gemini API key
+Your own PulseDive and VirusTotal API keys
+
 ## Run the app
 
 ### uv
